@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Crop Recommendation - AgroSmart</title>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- FontAwesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <style>
+        /* Specific Styles for Crop Form */
+        body { background-color: var(--bg-color); }
+        .page-header { background: var(--primary-color); color: white; padding: 2rem 5rem; display: flex; align-items: center; justify-content: space-between;}
+        .page-header a { color: white; opacity: 0.8; }
+        .page-header a:hover { opacity: 1; text-decoration: underline; }
+        
+        .content-container { max-width: 800px; margin: 3rem auto; background: white; padding: 3rem; border-radius: var(--border-radius); box-shadow: var(--shadow-md); }
+        .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 2rem; }
+        .form-group { display: flex; flex-direction: column; }
+        .form-group label { margin-bottom: 8px; font-weight: 500; color: var(--text-main); }
+        .form-group input, .form-group select { padding: 12px; border: 1px solid #ddd; border-radius: 8px; font-family: 'Inter', sans-serif; font-size: 1rem; }
+        .form-group input:focus, .form-group select:focus { outline: none; border-color: var(--primary-color); box-shadow: 0 0 0 3px rgba(46, 125, 50, 0.1); }
+        
+        .full-width { grid-column: span 2; }
+        .submit-btn { width: 100%; padding: 15px; background: var(--primary-color); color: white; font-size: 1.1rem; border: none; border-radius: 8px; cursor: pointer; font-weight: 600; transition: var(--transition); }
+        .submit-btn:hover { background: var(--primary-dark); transform: translateY(-2px); box-shadow: var(--shadow-sm); }
+        
+        .auto-locate-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 12px; background: #e0f2fe; color: #0369a1; font-size: 1rem; border: 1px solid #bae6fd; border-radius: 8px; cursor: pointer; font-weight: 500; transition: var(--transition); margin-bottom: 20px;}
+        .auto-locate-btn:hover { background: #bae6fd; }
+        
+        /* Result Box */
+        .result-box { margin-top: 2rem; padding: 2rem; border-radius: 8px; background-color: #f0fdf4; border: 1px solid #bbf7d0; text-align: center; display: none; }
+        .result-box h3 { color: var(--primary-dark); margin-bottom: 10px; font-size: 1.5rem; }
+        .result-box .crop-name { font-size: 2.5rem; font-weight: 700; color: var(--primary-color); }
+        
+        .loader { display: none; text-align: center; margin-top: 20px; color: var(--text-muted); }
+        .loader i { font-size: 2rem; animation: spin 1s linear infinite; color: var(--primary-color); margin-bottom: 10px;}
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+
+    <header class="page-header">
+        <div>
+            <h1><i class="fa-solid fa-seedling"></i> Crop Recommendation</h1>
+            <p>Enter your soil and climate data to get AI-powered crop suggestions.</p>
+        </div>
+        <a href="{{ url_for('dashboard') }}"><i class="fa-solid fa-arrow-left"></i> Back to Dashboard</a>
+    </header>
+
+    <div class="content-container">
+        
+        <button type="button" class="auto-locate-btn" id="autoLocateBtn" onclick="fetchWeatherFromLocation()">
+            <i class="fa-solid fa-location-dot"></i> Auto-Detect Weather for My Location
+        </button>
+        <p id="locationStatus" style="text-align: center; color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1.5rem; display: none;"></p>
+
+        <form id="cropForm">
+            <div class="form-grid">
+                <!-- Data fields normally found in Agri datasets -->
+                <div class="form-group">
+                    <label for="temperature">Temperature (°C)</label>
+                    <input type="number" id="temperature" name="temperature" step="0.1" placeholder="e.g. 25.5" required>
+                </div>
+                <div class="form-group">
+                    <label for="humidity">Humidity (%)</label>
+                    <input type="number" id="humidity" name="humidity" step="0.1" placeholder="e.g. 70.0" value="70.0" required>
+                </div>
+                <div class="form-group">
+                    <label for="ph">Soil pH</label>
+                    <input type="number" id="ph" name="ph" step="0.1" placeholder="e.g. 6.5" value="6.5" required>
+                </div>
+                <div class="form-group">
+                    <label for="rainfall">Rainfall (mm)</label>
+                    <input type="number" id="rainfall" name="rainfall" step="0.1" placeholder="e.g. 200.0" value="200.0" required>
+                </div>
+                <div class="form-group full-width">
+                    <label for="soil_type">Soil Type</label>
+                    <select id="soil_type" name="soil_type" required>
+                        <option value="" disabled selected>Select soil type</option>
+                        <option value="loamy">Loamy</option>
+                        <option value="sandy">Sandy</option>
+                        <option value="clay">Clay</option>
+                    </select>
+                </div>
+            </div>
+            
+            <button type="submit" class="submit-btn" id="predictBtn">
+                Get Recommendation <i class="fa-solid fa-wand-magic-sparkles"></i>
+            </button>
+        </form>
+
+        <div class="loader" id="loader">
+            <i class="fa-solid fa-circle-notch"></i>
+            <p>Analyzing soil data...</p>
+        </div>
+
+        <div class="result-box" id="resultBox">
+            <h3>Recommended Crop:</h3>
+            <div class="crop-name" id="predictedCrop">-</div>
+            <p style="margin-top: 15px; color: var(--text-muted);">Based on your input, this crop has the highest yield probability.</p>
+        </div>
+    </div>
+
+    <!-- Integrate Frontend with FastAPI Backend -->
+    <script>
+        async function fetchWeatherFromLocation() {
+            const statusText = document.getElementById('locationStatus');
+            const locateBtn = document.getElementById('autoLocateBtn');
+            
+            if (!navigator.geolocation) {
+                statusText.innerText = "Geolocation is not supported by your browser.";
+                statusText.style.display = 'block';
+                statusText.style.color = "#dc2626";
+                return;
+            }
+
+            // Update UI State
+            statusText.style.display = 'block';
+            statusText.style.color = "var(--text-muted)";
+            statusText.innerText = "Locating you...";
+            locateBtn.disabled = true;
+            locateBtn.style.opacity = '0.7';
+
+            navigator.geolocation.getCurrentPosition(async (position) => {
+                const lat = position.coords.latitude;
+                const lon = position.coords.longitude;
+                statusText.innerText = `Found location (${lat.toFixed(2)}, ${lon.toFixed(2)}). Fetching weather...`;
+
+                try {
+                    // Open-Meteo API doesn't require an API key
+                    const response = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,precipitation`);
+                    
+                    if (!response.ok) {
+                        throw new Error("Weather API failed");
+                    }
+                    
+                    const data = await response.json();
+                    
+                    // Populate Form
+                    document.getElementById('temperature').value = data.current.temperature_2m;
+                    document.getElementById('humidity').value = data.current.relative_humidity_2m;
+                    
+                    // Precipitation is often 0 currently, so we might give a small fallback to 10 if it's perfectly 0 just for crop analysis demo.
+                    // But usually, agricultural datasets expect yearly or monthly average rainfall, not right 'now' rainfall.
+                    // Since Open-Meteo gives current precipitation, we'll use that, or a fallback.
+                    const rain = data.current.precipitation;
+                    document.getElementById('rainfall').value = rain > 0 ? rain : 100.0; // Giving a default 100mm just so the model doesn't fail on 0mm
+
+                    statusText.innerText = `Weather data filled! Temp: ${data.current.temperature_2m}°C, RH: ${data.current.relative_humidity_2m}%`;
+                    statusText.style.color = "var(--primary-color)";
+                    
+                } catch (error) {
+                    console.error("Error fetching weather:", error);
+                    statusText.innerText = "Failed to fetch weather data. Please enter manually.";
+                    statusText.style.color = "#dc2626";
+                } finally {
+                    locateBtn.disabled = false;
+                    locateBtn.style.opacity = '1';
+                }
+            }, (error) => {
+                statusText.innerText = "Location access denied or unavailable. Please enter manually.";
+                statusText.style.display = 'block';
+                statusText.style.color = "#dc2626";
+                locateBtn.disabled = false;
+                locateBtn.style.opacity = '1';
+            });
+        }
+
+        document.getElementById('cropForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const btn = document.getElementById('predictBtn');
+            const loader = document.getElementById('loader');
+            const resultBox = document.getElementById('resultBox');
+            const predictedCrop = document.getElementById('predictedCrop');
+            
+            // UI State loading
+            btn.disabled = true;
+            btn.style.opacity = '0.7';
+            resultBox.style.display = 'none';
+            loader.style.display = 'block';
+
+            // Prepare JSON payload
+            const payload = {
+                temperature: parseFloat(document.getElementById('temperature').value),
+                soil_type: document.getElementById('soil_type').value
+            };
+
+            try {
+                // Call the FastAPI Backend
+                const response = await fetch('http://localhost:8000/recommend-crop', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error(errorData.detail || 'Prediction failed');
+                }
+
+                const data = await response.json();
+                
+                // Show Result
+                predictedCrop.innerText = data.recommended_crop;
+                resultBox.style.display = 'block';
+                resultBox.style.backgroundColor = '#f0fdf4';
+                resultBox.style.borderColor = '#bbf7d0';
+                
+            } catch (error) {
+                // Show Error
+                console.error(error);
+                predictedCrop.innerText = "Error!";
+                predictedCrop.style.color = "#dc2626";
+                predictedCrop.style.fontSize = "1.5rem";
+                
+                let errorMsg = document.createElement('p');
+                if (error.message.includes("Failed to fetch")) {
+                    errorMsg.innerHTML = "<strong>Error:</strong> The AI backend server is not running or unreachable.<br><br>Please open a new terminal and run:<br><code>python backend/main_api.py</code>";
+                } else {
+                    errorMsg.innerText = error.message;
+                }
+                errorMsg.style.color = "#dc2626";
+                errorMsg.style.fontSize = "1rem";
+                
+                resultBox.innerHTML = '';
+                resultBox.appendChild(predictedCrop);
+                resultBox.appendChild(errorMsg);
+                
+                resultBox.style.display = 'block';
+                resultBox.style.backgroundColor = '#fef2f2';
+                resultBox.style.borderColor = '#fecaca';
+            } finally {
+                // Reset UI State
+                loader.style.display = 'none';
+                btn.disabled = false;
+                btn.style.opacity = '1';
+            }
+        });
+    </script>
+</body>
+</html>

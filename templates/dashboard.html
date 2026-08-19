@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - AgroSmart</title>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- FontAwesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+
+    <div class="dashboard-container">
+        
+        <!-- Left Side: Large Background Image Add banner content -->
+        <div class="dashboard-left">
+            <div class="overlay"></div>
+            <div class="banner-content">
+                <h1>Welcome to AgroSmart</h1>
+                <p>Empowering farmers with smart insights for better yield and healthier crops.</p>
+            </div>
+        </div>
+
+        <!-- Right Side: Action Cards -->
+        <div class="dashboard-right">
+            <header class="dashboard-header">
+                <div class="user-greeting">
+                    <h2>Hello, {{ session.get('username', 'Farmer') }} 👋</h2>
+                    <p>What would you like to do today?</p>
+                </div>
+                <a href="{{ url_for('logout') }}" class="logout-btn">
+                    <i class="fa-solid fa-arrow-right-from-bracket"></i> Logout
+                </a>
+            </header>
+
+            <div class="cards-wrapper">
+                
+                <!-- Card 1: Crop Recommendation -->
+                <div class="action-card">
+                    <div class="card-image bg-crop"></div>
+                    <div class="card-content">
+                        <h3>Crop Recommendation</h3>
+                        <p>Discover the best crops to grow based on your soil nutrients, pH, and local climate data.</p>
+                        <a href="{{ url_for('crop_recommendation') }}" class="btn btn-primary">
+                            Get Recommendation <i class="fa-solid fa-seedling"></i>
+                        </a>
+                    </div>
+                </div>
+
+                <!-- Card 2: Plant Disease Detection -->
+                <div class="action-card">
+                    <div class="card-image bg-disease"></div>
+                    <div class="card-content">
+                        <h3>Plant Disease Detection</h3>
+                        <p>Upload a photo of a sick leaf. Our AI will instantly detect the disease and suggest treatments.</p>
+                        <a href="{{ url_for('disease_detection') }}" class="btn btn-primary">
+                            Detect Disease <i class="fa-solid fa-leaf"></i>
+                        </a>
+                    </div>
+                </div>
+                
+            </div>
+            
+            <footer class="dashboard-footer">
+                <p>&copy; 2026 AgroSmart - Smart Agriculture System</p>
+            </footer>
+        </div>
+
+    </div>
+
+</body>
+</html>

@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Disease Detection - AgroSmart</title>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <style>
+        body { background-color: var(--bg-color); }
+        .page-header { background: var(--primary-color); color: white; padding: 2rem 5rem; display: flex; align-items: center; justify-content: space-between;}
+        .page-header a { color: white; opacity: 0.8; }
+        .page-header a:hover { opacity: 1; text-decoration: underline; }
+        
+        .content-container { max-width: 800px; margin: 3rem auto; background: white; padding: 3rem; border-radius: var(--border-radius); box-shadow: var(--shadow-md); text-align: center; }
+        
+        /* Drag and Drop Styling */
+        .upload-area {
+            border: 2px dashed #ccc;
+            border-radius: 12px;
+            padding: 3rem;
+            cursor: pointer;
+            transition: var(--transition);
+            background: #fafafa;
+            margin-bottom: 2rem;
+            position: relative;
+        }
+        .upload-area:hover, .upload-area.active {
+            border-color: var(--primary-color);
+            background: #f0fdf4;
+        }
+        .upload-area i {
+            font-size: 3rem;
+            color: var(--primary-light);
+            margin-bottom: 1rem;
+        }
+        .upload-area p {
+            color: var(--text-muted);
+            font-size: 1.1rem;
+        }
+        #fileInput {
+            display: none;
+        }
+        
+        /* Preview Area */
+        #imgPreview {
+            max-width: 100%;
+            max-height: 300px;
+            border-radius: 8px;
+            display: none;
+            margin: 0 auto 1.5rem auto;
+            box-shadow: var(--shadow-sm);
+            object-fit: contain;
+        }
+        
+        .submit-btn { width: 100%; padding: 15px; background: var(--primary-color); color: white; font-size: 1.1rem; border: none; border-radius: 8px; cursor: pointer; font-weight: 600; transition: var(--transition); }
+        .submit-btn:hover:not(:disabled) { background: var(--primary-dark); transform: translateY(-2px); box-shadow: var(--shadow-sm); }
+        .submit-btn:disabled { background: #cbd5e1; cursor: not-allowed; }
+        
+        /* Result Box */
+        .result-box { margin-top: 2rem; padding: 2rem; border-radius: 8px; background-color: #f0fdf4; border: 1px solid #bbf7d0; text-align: left; display: none; }
+        .result-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; padding-bottom: 1rem; border-bottom: 1px solid #bbf7d0; }
+        .result-box h3 { color: var(--primary-dark); font-size: 1.3rem; }
+        .disease-name { font-size: 1.8rem; font-weight: 700; color: #dc2626; }
+        .disease-name.healthy { color: var(--primary-color); }
+        .confidence { font-size: 0.9rem; background: var(--primary-light); color: white; padding: 4px 10px; border-radius: 20px; font-weight: 600; }
+        
+        .treatment-box { background: white; padding: 1.5rem; border-radius: 8px; margin-top: 1rem; border-left: 4px solid var(--accent-color); }
+        .treatment-box h4 { color: var(--text-main); margin-bottom: 0.5rem; }
+        .treatment-box p { color: var(--text-muted); line-height: 1.5; }
+        
+        .loader { display: none; margin-top: 20px; color: var(--text-muted); }
+        .loader i { font-size: 2rem; animation: spin 1s linear infinite; color: var(--primary-color); margin-bottom: 10px;}
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+
+    <header class="page-header">
+        <div>
+            <h1><i class="fa-solid fa-leaf"></i> Plant Disease Detection</h1>
+            <p>Upload a photo of a sick leaf, and our AI will detect the disease instantly.</p>
+        </div>
+        <a href="{{ url_for('dashboard') }}"><i class="fa-solid fa-arrow-left"></i> Back to Dashboard</a>
+    </header>
+
+    <div class="content-container">
+        
+        <form id="diseaseForm" enctype="multipart/form-data">
+            
+            <img id="imgPreview" src="" alt="Image Preview">
+            
+            <div class="upload-area" id="uploadDropzone">
+                <i class="fa-solid fa-cloud-arrow-up"></i>
+                <p>Drag & Drop a leaf image here</p>
+                <p style="font-size: 0.9rem; margin-top: 8px;">or click to browse from your device</p>
+                <!-- File Input hidden visually -->
+                <input type="file" id="fileInput" name="file" accept="image/png, image/jpeg, image/jpg" required>
+            </div>
+            
+            <button type="submit" class="submit-btn" id="analyzeBtn" disabled>
+                Analyze Leaf <i class="fa-solid fa-microscope"></i>
+            </button>
+        </form>
+
+        <div class="loader" id="loader">
+            <i class="fa-solid fa-circle-notch"></i>
+            <p>Running Convolutional Neural Network on image...</p>
+        </div>
+
+        <div class="result-box" id="resultBox">
+            <div class="result-header">
+                <div>
+                    <h3>Diagnosis:</h3>
+                    <div class="disease-name" id="predictedDisease">-</div>
+                </div>
+                <div class="confidence" id="confidenceScore">0% Confidence</div>
+            </div>
+            
+            <div class="treatment-box">
+                <h4><i class="fa-solid fa-hand-holding-medical"></i> Recommended Treatment</h4>
+                <p id="treatmentText">-</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const dropzone = document.getElementById('uploadDropzone');
+        const fileInput = document.getElementById('fileInput');
+        const imgPreview = document.getElementById('imgPreview');
+        const analyzeBtn = document.getElementById('analyzeBtn');
+        const form = document.getElementById('diseaseForm');
+
+        // Allow clicking anywhere in the dropzone to trigger file input
+        dropzone.addEventListener('click', () => fileInput.click());
+
+        // File Selection Logic
+        fileInput.addEventListener('change', function() {
+            const file = this.files[0];
+            handleFile(file);
+        });
+
+        // Drag and Drop Effects
+        dropzone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropzone.classList.add('active');
+        });
+        dropzone.addEventListener('dragleave', () => dropzone.classList.remove('active'));
+        dropzone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropzone.classList.remove('active');
+            if (e.dataTransfer.files.length) {
+                fileInput.files = e.dataTransfer.files;
+                handleFile(e.dataTransfer.files[0]);
+            }
+        });
+
+        function handleFile(file) {
+            if (file) {
+                // Show floating image preview
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    imgPreview.src = e.target.result;
+                    imgPreview.style.display = 'block';
+                    dropzone.style.display = 'none'; // hide dropzone once image is selected
+                    analyzeBtn.disabled = false;     // Enable submit
+                }
+                reader.readAsDataURL(file);
+                
+                // Hide old results
+                document.getElementById('resultBox').style.display = 'none';
+            }
+        }
+
+        // Form Submit to FastAPI
+        form.addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const loader = document.getElementById('loader');
+            const resultBox = document.getElementById('resultBox');
+            const predictedDisease = document.getElementById('predictedDisease');
+            const confidenceScore = document.getElementById('confidenceScore');
+            const treatmentText = document.getElementById('treatmentText');
+            
+            // UI State loading
+            analyzeBtn.disabled = true;
+            analyzeBtn.style.opacity = '0.7';
+            resultBox.style.display = 'none';
+            loader.style.display = 'block';
+
+            // Send Multipart form data
+            const formData = new FormData();
+            formData.append("file", fileInput.files[0]);
+
+            try {
+                // Point to FastAPI
+                const response = await fetch('http://localhost:8000/detect-disease', {
+                    method: 'POST',
+                    body: formData // No headers required for FormData, browser sets multipart boundary automatically
+                });
+
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error(errorData.detail || 'Analysis failed. Please try a different image.');
+                }
+
+                const data = await response.json();
+                
+                // Update UI Result
+                const disease = data.disease_name;
+                predictedDisease.innerText = disease;
+                
+                // Color formatting based on health
+                if (disease.toLowerCase().includes('healthy')) {
+                    predictedDisease.className = "disease-name healthy";
+                } else {
+                    predictedDisease.className = "disease-name";
+                }
+                
+                // Update Confidence & Treatment
+                // No confidence score coming back from the new explicit endpoints, so we hide it or set to CNN Predicted
+                confidenceScore.innerText = `CNN Analyzed`; 
+                treatmentText.innerHTML = `<strong>Pesticide:</strong> ${data.recommended_pesticide}<br><br><strong>Prevention:</strong> ${data.prevention_tips}`;
+                
+                resultBox.style.display = 'block';
+                
+            } catch (error) {
+                console.error(error);
+                predictedDisease.innerText = "Error analyzing image";
+                predictedDisease.className = "disease-name";
+                confidenceScore.innerText = "Failed";
+                
+                if (error.message.includes("Failed to fetch")) {
+                    treatmentText.innerHTML = "<strong>Error:</strong> The AI backend server is not running or unreachable.<br><br>Please open a new terminal and run:<br><code>python backend/main_api.py</code>";
+                } else {
+                    treatmentText.innerText = error.message;
+                }
+                
+                resultBox.style.display = 'block';
+            } finally {
+                loader.style.display = 'none';
+                analyzeBtn.disabled = false;
+                analyzeBtn.style.opacity = '1';
+            }
+        });
+    </script>
+</body>
+</html>
